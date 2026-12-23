@@ -1,0 +1,238 @@
+/* FinFam — protótipo do serviço de recorrências. Visual simples, verde da
+   identidade do app, legível no desktop e no celular. */
+
+:root {
+  --verde: #16a34a;
+  --verde-escuro: #15803d;
+  --fundo: #f4f6f4;
+  --cartao: #ffffff;
+  --texto: #1c2420;
+  --texto-suave: #5b6a60;
+  --borda: #dde5dd;
+  --erro-fundo: #fef2f2;
+  --erro-texto: #b91c1c;
+  --ok-fundo: #f0fdf4;
+  --ok-texto: #166534;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--fundo);
+  color: var(--texto);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+}
+
+.topo {
+  background: var(--verde);
+  color: #fff;
+  padding: 18px 20px;
+}
+.topo h1 { margin: 0; font-size: 22px; }
+.topo p { margin: 4px 0 0; font-size: 13.5px; opacity: 0.92; }
+
+.conteudo {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 18px 16px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.cartao {
+  background: var(--cartao);
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  padding: 16px 18px;
+}
+.cartao h2 { margin: 0 0 12px; font-size: 17px; }
+.cartao h3 { margin: 0 0 8px; font-size: 14.5px; color: var(--texto-suave); }
+
+.aviso {
+  border-radius: 10px;
+  padding: 11px 14px;
+  font-size: 14px;
+}
+.aviso.erro { background: var(--erro-fundo); color: var(--erro-texto); border: 1px solid #fecaca; }
+.aviso.ok { background: var(--ok-fundo); color: var(--ok-texto); border: 1px solid #bbf7d0; }
+
+/* Resumo */
+.resumo-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+.numero {
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.numero .rotulo { font-size: 12.5px; color: var(--texto-suave); }
+.numero .valor { font-size: 20px; font-weight: 700; margin-top: 2px; }
+.numero .detalhe { font-size: 12.5px; color: var(--texto-suave); margin-top: 2px; }
+.valor.positivo { color: var(--verde-escuro); }
+.valor.negativo { color: var(--erro-texto); }
+
+/* Formulários e botões */
+label { display: block; font-size: 13px; color: var(--texto-suave); margin-bottom: 10px; }
+input, select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 9px 10px;
+  font-size: 15px;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--texto);
+}
+.form-grade {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 0 12px;
+}
+button {
+  font: inherit;
+  font-size: 14px;
+  padding: 9px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--borda);
+  background: #fff;
+  color: var(--texto);
+  cursor: pointer;
+}
+button:hover { border-color: var(--verde); }
+button.principal {
+  background: var(--verde);
+  border-color: var(--verde);
+  color: #fff;
+  font-weight: 600;
+}
+button.principal:hover { background: var(--verde-escuro); }
+button.pequeno { padding: 5px 10px; font-size: 13px; }
+button:disabled { opacity: 0.55; cursor: wait; }
+
+/* Listas */
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 11px 2px;
+  border-top: 1px solid var(--borda);
+}
+.item:first-of-type { border-top: none; }
+.item .principal-info { flex: 1 1 200px; min-width: 0; }
+.item .descricao { font-weight: 600; }
+.item .meta { font-size: 12.5px; color: var(--texto-suave); }
+.item .valor { font-weight: 700; white-space: nowrap; }
+.item.pausada, .item.pago { opacity: 0.62; }
+
+.selo {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 20px;
+  background: var(--ok-fundo);
+  color: var(--ok-texto);
+  border: 1px solid #bbf7d0;
+  white-space: nowrap;
+}
+.selo.pausada, .selo.previsto {
+  background: #fffbeb;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
+.pagar { display: flex; gap: 8px; align-items: center; }
+.pagar input { width: 130px; margin-top: 0; }
+
+.vazio { color: var(--texto-suave); font-size: 14px; padding: 6px 0 2px; }
+
+.mes-controles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+  margin-bottom: 6px;
+}
+.mes-controles label { margin-bottom: 0; }
+.mes-controles input { width: auto; }
+
+.duas-colunas {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.rodape { font-size: 12.5px; color: var(--texto-suave); text-align: center; }
+
+@media (max-width: 720px) {
+  .duas-colunas { grid-template-columns: 1fr; }
+  .form-grade { grid-template-columns: 1fr 1fr; }
+  .item .valor { font-size: 15px; }
+  .pagar input { width: 110px; }
+}
+
+/* Botão de destaque (abre o modal de lançamentos recorrentes) */
+button.destaque { margin-left: auto; padding: 11px 18px; font-size: 15px; }
+
+/* Lançamentos do mês em duas colunas: Entradas | Saídas */
+.colunas-lancamentos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+.colunas-lancamentos .coluna {
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.colunas-lancamentos .coluna.entradas { border-top: 3px solid var(--verde); }
+.colunas-lancamentos .coluna.saidas { border-top: 3px solid #d97706; }
+.colunas-lancamentos h3 { margin-top: 0; }
+
+.ajuda { font-size: 12.5px; color: var(--texto-suave); margin: 2px 0 12px; }
+
+/* Modal de lançamentos recorrentes (formulário + lista) */
+.modal-fundo {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 30, 24, 0.55);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  overflow-y: auto;
+  padding: 24px 14px;
+  z-index: 50;
+}
+.modal-caixa {
+  background: var(--cartao);
+  border-radius: 14px;
+  padding: 18px 20px 22px;
+  width: 100%;
+  max-width: 760px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28);
+}
+.modal-caixa h3 { margin: 0 0 10px; font-size: 15.5px; }
+.modal-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.modal-topo h2 { margin: 0; font-size: 18px; }
+.modal-divisor { border: none; border-top: 1px solid var(--borda); margin: 20px 0 16px; }
+
+@media (max-width: 720px) {
+  .colunas-lancamentos { grid-template-columns: 1fr; }
+  button.destaque { margin-left: 0; width: 100%; }
+  .modal-fundo { padding: 10px 8px; }
+  .modal-caixa { padding: 14px 14px 18px; }
+}

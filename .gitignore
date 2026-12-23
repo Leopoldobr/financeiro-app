@@ -1,0 +1,19 @@
+# Dependências e build (frontend)
+node_modules/
+dist/
+
+# Banco local do backend
+backend/data/
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Ambiente local
+.env
+.env.local
+
+# Sistema/editor
+.DS_Store
+*.log
