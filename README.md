@@ -92,6 +92,28 @@ automaticamente na abertura, sem perder dados. **Resetar o protótipo =
 apagar a pasta `backend/data/`.**
 Outro caminho: `FINFAM_DB_PATH=/caminho/finfam.db npm start`.
 
+## Releases
+
+As releases são feitas pelo Git, na branch `developer`, com
+[versionamento semântico](https://semver.org/lang/pt-BR/)
+(`MAIOR.MENOR.CORREÇÃO`) e versão única do monorepo: backend e
+frontend andam sempre na mesma versão. O histórico fica no
+[CHANGELOG.md](CHANGELOG.md).
+
+Para cortar uma release `vX.Y.Z`:
+
+1. Mover o conteúdo de "Não lançado" do `CHANGELOG.md` para uma seção
+   `[X.Y.Z]` com a data, e deixar "Não lançado" vazia para o futuro.
+2. Subir `"version"` para `X.Y.Z` em `backend/package.json` e
+   `frontend/package.json` (e no `frontend/package-lock.json`).
+3. Conferir: `cd backend && npm test` e `cd frontend && npm run build`.
+4. Commit na branch `developer` com a mensagem `Release vX.Y.Z`,
+   contendo só os arquivos de versão, o changelog e este README.
+5. Criar a tag anotada `vX.Y.Z` apontando para esse commit.
+
+A branch `main` segue intocada, guardando a versão anterior do
+esboço, até decidirmos promover uma release para ela.
+
 ## Estado
 
 Protótipo local para validar o desenho (interface ⇄ serviço ⇄ banco).

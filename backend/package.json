@@ -1,6 +1,6 @@
 {
   "name": "finfam-backend",
-  "version": "0.4.0",
+  "version": "0.1.0",
   "private": true,
   "description": "FinFam backend: API dos serviços de regra (recorrências), Node sem dependências, persistência em SQLite. Não serve interface — o front é o projeto ../frontend.",
   "license": "UNLICENSED",
