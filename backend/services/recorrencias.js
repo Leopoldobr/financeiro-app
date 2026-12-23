@@ -15,11 +15,16 @@
 //     previsto (confirmação manual, sem média automática);
 //   - geração do mês é manual (chamada explícita), não automática.
 //
-// Frequência e vigência (pedido de 2026-12-22): cada recorrência tem
-// `frequencia` (semanal, quinzenal, mensal, bimestral, trimestral,
-// semestral ou anual; padrão mensal), `dataInicio` (vigência inicial;
-// padrão hoje) e `dataFim` opcional (vigência final — ex.: empréstimo
-// com prazo). A geração do mês só cria ocorrências dentro da vigência.
+// Frequência, início e repetições: cada recorrência tem `frequencia`
+// (semanal, quinzenal, mensal, bimestral, trimestral, semestral ou
+// anual; padrão mensal), `dataInicio` (a partir de quando vale; padrão
+// hoje) e `quantidadeOcorrencias` opcional — o número de repetições
+// (pedido de 2026-12-23, substituindo a antiga data de encerramento:
+// empréstimo mensal com quantidade 12 gera exatamente 12 lançamentos).
+// Vazio/null = sem fim. A N-ésima ocorrência, contada desde
+// dataInicio, é a última; navegar para meses distantes não fura o
+// limite, e reduzir a quantidade abaixo do já gerado não apaga o
+// histórico nem gera nada novo.
 'use strict';
 
 const { randomUUID } = require('node:crypto');
@@ -111,13 +116,24 @@ function validarRecorrencia(dados) {
     erros.push('A data de início é inválida. Use o formato AAAA-MM-DD.');
   }
 
-  let dataFim = dados.dataFim === undefined || dados.dataFim === '' ? null : dados.dataFim;
-  if (dataFim !== null && !dataValida(dataFim)) {
-    erros.push('A data de fim é inválida. Use o formato AAAA-MM-DD.');
-    dataFim = null;
+  // dataFim saiu do contrato (2026-12-23): quem ainda mandar recebe o
+  // erro explicando a troca, em vez de ser ignorado em silêncio.
+  if (dados.dataFim !== undefined && dados.dataFim !== null && dados.dataFim !== '') {
+    erros.push('O campo dataFim foi substituído por quantidadeOcorrencias (número de repetições).');
   }
-  if (dataFim !== null && dataValida(dataInicio) && dataFim < dataInicio) {
-    erros.push('A data de fim não pode ser anterior à data de início.');
+
+  let quantidadeOcorrencias = null;
+  if (dados.quantidadeOcorrencias !== undefined &&
+      dados.quantidadeOcorrencias !== null &&
+      dados.quantidadeOcorrencias !== '') {
+    const q = typeof dados.quantidadeOcorrencias === 'boolean'
+      ? NaN
+      : Number(dados.quantidadeOcorrencias);
+    if (!Number.isInteger(q) || q <= 0) {
+      erros.push('O número de repetições deve ser um inteiro positivo, ou vazio para sem fim.');
+    } else {
+      quantidadeOcorrencias = q;
+    }
   }
 
   if (dados.ativo !== undefined && typeof dados.ativo !== 'boolean') {
@@ -140,7 +156,7 @@ function validarRecorrencia(dados) {
     dia,
     frequencia,
     dataInicio,
-    dataFim,
+    quantidadeOcorrencias,
     ativo: dados.ativo === undefined ? true : dados.ativo,
     obs: dados.obs || '',
   };
@@ -180,49 +196,72 @@ function diferencaDias(deIso, ateIso) {
   return Math.round(ms / 86400000);
 }
 
-// Datas das ocorrências da recorrência que caem no mês (ano, mes),
-// respeitando frequência e vigência [dataInicio, dataFim].
+// Ocorrências da recorrência que caem no mês (ano, mes), cada uma com
+// seu índice (0 = primeira, contada desde dataInicio). Respeita
+// frequência, dataInicio e o limite de repetições: índice maior ou
+// igual a quantidadeOcorrencias não gera — a N-ésima é a última, mesmo
+// que o usuário pule direto para um mês distante.
 function ocorrenciasNoMes(r, ano, mes) {
   const inicioMes = dataDoMes(ano, mes, 1);
   const fimMes = dataDoMes(ano, mes, 31);
-  const dentroDaVigencia = (data) =>
-    data >= r.dataInicio && (r.dataFim === null || data <= r.dataFim);
-  const datas = [];
+  const dentroDoLimite = (indice) =>
+    r.quantidadeOcorrencias === null || r.quantidadeOcorrencias === undefined ||
+    indice < r.quantidadeOcorrencias;
+  const ocorrencias = [];
 
   if (r.frequencia === 'mensal') {
     // Mensal usa o campo `dia` (com clamp em mês curto), como sempre foi.
+    // A primeira ocorrência é o `dia` do mês de dataInicio, ou do mês
+    // seguinte se esse dia já passou quando a vigência começou.
     const data = dataDoMes(ano, mes, r.dia);
-    if (dentroDaVigencia(data)) datas.push(data);
-    return datas;
+    if (data < r.dataInicio) return ocorrencias;
+    const [anoInicio, mesInicio] = r.dataInicio.split('-').map(Number);
+    let primeiroAno = anoInicio;
+    let primeiroMes = mesInicio;
+    if (dataDoMes(anoInicio, mesInicio, r.dia) < r.dataInicio) {
+      primeiroMes += 1;
+      if (primeiroMes === 13) { primeiroMes = 1; primeiroAno += 1; }
+    }
+    const indice = (ano - primeiroAno) * 12 + (mes - primeiroMes);
+    if (indice >= 0 && dentroDoLimite(indice)) {
+      ocorrencias.push({ data, indice });
+    }
+    return ocorrencias;
   }
 
   if (PASSO_DIAS[r.frequencia]) {
     // Semanal/quinzenal: ocorrências a partir de dataInicio, de 7 em 7
-    // (ou 14 em 14) dias. A primeira ocorrência é a própria dataInicio.
+    // (ou 14 em 14) dias. A primeira ocorrência é a própria dataInicio
+    // (índice 0).
     const passo = PASSO_DIAS[r.frequencia];
     const desdeInicio = diferencaDias(r.dataInicio, inicioMes);
     let k = desdeInicio <= 0 ? 0 : Math.ceil(desdeInicio / passo);
     for (;;) {
       const data = somarDias(r.dataInicio, k * passo);
       if (data > fimMes) break;
-      if (data >= inicioMes && dentroDaVigencia(data)) datas.push(data);
+      if (data >= inicioMes && dentroDoLimite(k)) {
+        ocorrencias.push({ data, indice: k });
+      }
       k += 1;
     }
-    return datas;
+    return ocorrencias;
   }
 
   // Bimestral/trimestral/semestral/anual: ocorrências a partir de
   // dataInicio somando o período em meses, com clamp de fim de mês
-  // (ex.: início 31/01 anual -> 28/02 no ano seguinte só se cair em
-  // fevereiro; o dia âncora continua sendo o de dataInicio).
+  // (ex.: início 31/08 semestral -> 29/02 no ano bissexto; o dia âncora
+  // continua sendo o de dataInicio). Índice = períodos desde o início.
   const passo = PASSO_MESES[r.frequencia];
   const [anoInicio, mesInicio, diaInicio] = r.dataInicio.split('-').map(Number);
   const mesesDesdeInicio = (ano - anoInicio) * 12 + (mes - mesInicio);
   if (mesesDesdeInicio >= 0 && mesesDesdeInicio % passo === 0) {
+    const indice = mesesDesdeInicio / passo;
     const data = dataDoMes(ano, mes, diaInicio);
-    if (dentroDaVigencia(data)) datas.push(data);
+    if (data >= r.dataInicio && dentroDoLimite(indice)) {
+      ocorrencias.push({ data, indice });
+    }
   }
-  return datas;
+  return ocorrencias;
 }
 
 function criarServicoRecorrencias(repositorio) {
@@ -265,8 +304,9 @@ function criarServicoRecorrencias(repositorio) {
   }
 
   // Gera os lançamentos previstos do mês a partir das recorrências
-  // ativas, respeitando frequência e vigência de cada uma. Uma
-  // recorrência semanal gera várias ocorrências no mesmo mês.
+  // ativas, respeitando frequência, dataInicio e o número de
+  // repetições de cada uma. Uma recorrência semanal gera várias
+  // ocorrências no mesmo mês.
   // Idempotente: gerar o mesmo mês duas vezes não duplica — garantido
   // pela chave única (recorrencia_id, data_vencimento) no banco.
   function gerarMes(ano, mes) {
@@ -277,7 +317,23 @@ function criarServicoRecorrencias(repositorio) {
 
     for (const r of repositorio.listarRecorrencias()) {
       if (!r.ativo) continue;
-      for (const dataVencimento of ocorrenciasNoMes(r, a, m)) {
+      // Limite já atingido pelo que existe (ex.: quantidade reduzida
+      // abaixo do já gerado): não gera mais nada, e o histórico fica.
+      // Só contabiliza os que já existiam neste mês, para o retorno
+      // continuar dizendo a verdade ao revisitar um mês gerado.
+      if (r.quantidadeOcorrencias !== null && r.quantidadeOcorrencias !== undefined &&
+          repositorio.contarLancamentosDaRecorrencia(r.id) >= r.quantidadeOcorrencias) {
+        const existentes = new Set(
+          repositorio.listarLancamentos()
+            .filter((l) => l.recorrenciaId === r.id)
+            .map((l) => l.dataVencimento),
+        );
+        for (const { data } of ocorrenciasNoMes(r, a, m)) {
+          if (existentes.has(data)) jaExistiam += 1;
+        }
+        continue;
+      }
+      for (const { data: dataVencimento } of ocorrenciasNoMes(r, a, m)) {
         const lancamento = {
           id: randomUUID(),
           recorrenciaId: r.id,

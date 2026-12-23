@@ -3,7 +3,7 @@
 
      De propósito, NÃO valida regra aqui: o campo "dia" não tem min/max, o
      valor não tem mínimo e as datas não têm trava, para a validação ser
-     do backend. Se digitar dia 32 ou data de fim antes da de início,
+     do backend. Se digitar dia 32 ou número de repetições inválido,
      quem recusa é o serviço, e a mensagem dele aparece neste formulário
      (prop "erro"). O HTML só exige os campos preenchidos. -->
 <script setup>
@@ -47,7 +47,7 @@ const dados = reactive({
   dia: '',
   frequencia: 'mensal',
   dataInicio: hoje(),
-  dataFim: '',
+  quantidadeOcorrencias: '',
   obs: '',
 });
 
@@ -60,7 +60,9 @@ function enviar() {
     dia: Number(dados.dia),
     frequencia: dados.frequencia,
     dataInicio: dados.dataInicio,
-    dataFim: dados.dataFim || null,
+    quantidadeOcorrencias: dados.quantidadeOcorrencias === ''
+      ? null
+      : Number(dados.quantidadeOcorrencias),
     obs: dados.obs,
   });
 }
@@ -73,7 +75,7 @@ function limpar() {
   dados.dia = '';
   dados.frequencia = 'mensal';
   dados.dataInicio = hoje();
-  dados.dataFim = '';
+  dados.quantidadeOcorrencias = '';
   dados.obs = '';
 }
 defineExpose({ limpar });
@@ -125,15 +127,20 @@ defineExpose({ limpar });
           <input v-model="dados.dataInicio" required type="date">
         </label>
         <label>
-          Data de fim (opcional)
-          <input v-model="dados.dataFim" type="date">
+          Número de repetições (opcional)
+          <input
+            v-model="dados.quantidadeOcorrencias" type="number"
+            inputmode="numeric" placeholder="Ex.: 12"
+          >
         </label>
       </div>
       <p class="ajuda">
-        A vigência vale da data de início até a data de fim, se houver —
-        útil para empréstimo com prazo. Na frequência mensal, o vencimento
-        é o dia do mês; nas outras, as ocorrências contam a partir da
-        data de início. Quem aplica é o serviço.
+        O número de repetições diz quantos lançamentos serão gerados a
+        partir da data de início — empréstimo de 12 parcelas, por
+        exemplo, é mensal com 12 repetições. Vazio = sem fim. Na
+        frequência mensal, o vencimento é o dia do mês; nas outras, as
+        ocorrências contam a partir da data de início. Quem aplica é o
+        serviço.
       </p>
       <label>
         Valor previsto (R$)

@@ -83,25 +83,25 @@ test('gerar o mesmo mês duas vezes não duplica (idempotente)', (t) => {
   assert.equal(s.listarLancamentos({ ano: 2027, mes: 1 }).length, 2);
 });
 
-test('garantir mês gera e devolve lançamentos + resumo, respeitando vigência', (t) => {
+test('garantir mês gera e devolve lançamentos + resumo, respeitando repetições', (t) => {
   const s = novoServico(t);
-  // Empréstimo mensal com vigência: só março a maio de 2027.
+  // Empréstimo mensal de 3 repetições a partir de março: mar, abr, mai.
   s.criarRecorrencia({
     descricao: 'Empréstimo', categoria: 'Outro', tipo: 'Saída', valor: 850,
-    dia: 15, frequencia: 'mensal', dataInicio: '2027-03-01', dataFim: '2027-05-15',
+    dia: 15, frequencia: 'mensal', dataInicio: '2027-03-01', quantidadeOcorrencias: 3,
   });
   s.criarRecorrencia({
     descricao: 'Feira', categoria: 'Outro', tipo: 'Saída', valor: 200,
     dia: 1, frequencia: 'semanal', dataInicio: '2027-01-01',
   });
 
-  // Mês antes da vigência do empréstimo: só a feira semanal aparece.
+  // Mês antes do início do empréstimo: só a feira semanal aparece.
   const janeiro = s.garantirMes(2027, 1);
   assert.ok(janeiro.lancamentos.length > 1);
   assert.ok(janeiro.lancamentos.every((l) => l.descricao === 'Feira'));
   assert.equal(janeiro.resumo.saidas.quantidade, janeiro.lancamentos.length);
 
-  // Dentro da vigência, o empréstimo entra; garantir de novo não duplica.
+  // Dentro das repetições, o empréstimo entra; garantir de novo não duplica.
   const abril = s.garantirMes(2027, 4);
   assert.equal(
     abril.lancamentos.filter((l) => l.descricao === 'Empréstimo').length, 1,
@@ -110,7 +110,7 @@ test('garantir mês gera e devolve lançamentos + resumo, respeitando vigência'
   assert.equal(abrilDeNovo.geracao.criados, 0);
   assert.equal(abrilDeNovo.lancamentos.length, abril.lancamentos.length);
 
-  // Depois do fim da vigência, empréstimo não gera mais.
+  // Depois da última repetição, empréstimo não gera mais.
   const junho = s.garantirMes(2027, 6);
   assert.ok(junho.lancamentos.every((l) => l.descricao !== 'Empréstimo'));
 
@@ -283,15 +283,16 @@ test('persistência: fechar e reabrir o banco mantém os dados', (t) => {
   assert.equal(s2.gerarMes(2027, 1).criados.length, 0);
 });
 
-test('padrões novos: frequencia mensal, dataInicio hoje, dataFim nula', (t) => {
+test('padrões novos: frequencia mensal, dataInicio hoje, repetições sem fim', (t) => {
   const s = novoServico(t);
   const r = s.criarRecorrencia(aluguel);
   assert.equal(r.frequencia, 'mensal');
   assert.equal(r.dataInicio, new Date().toISOString().slice(0, 10));
-  assert.equal(r.dataFim, null);
+  assert.equal(r.quantidadeOcorrencias, null);
+  assert.equal('dataFim' in r, false);
 });
 
-test('validações novas: frequência, datas e vigência invertida', (t) => {
+test('validações novas: frequência, data de início e número de repetições', (t) => {
   const s = novoServico(t);
   const invalidos = [
     { ...aluguel, frequencia: 'diária' },
@@ -299,19 +300,30 @@ test('validações novas: frequência, datas e vigência invertida', (t) => {
     { ...aluguel, dataInicio: '10/01/2027' },
     { ...aluguel, dataInicio: '2027-02-31' },
     { ...aluguel, dataInicio: '2027-13-01' },
-    { ...aluguel, dataFim: 'ontem' },
-    { ...aluguel, dataInicio: '2027-06-01', dataFim: '2027-05-31' },
+    { ...aluguel, quantidadeOcorrencias: 0 },
+    { ...aluguel, quantidadeOcorrencias: -3 },
+    { ...aluguel, quantidadeOcorrencias: 2.5 },
+    { ...aluguel, quantidadeOcorrencias: 'doze' },
+    { ...aluguel, quantidadeOcorrencias: true },
+    // dataFim saiu do contrato: mandar o campo antigo é erro claro.
+    { ...aluguel, dataFim: '2027-12-31' },
   ];
   for (const dados of invalidos) {
     assert.throws(() => s.criarRecorrencia(dados), ErroRegra, JSON.stringify(dados));
   }
   assert.equal(s.listarRecorrencias().length, 0);
-  // dataFim igual a dataInicio é vigência válida (uma ocorrência).
+  // Uma repetição só: gera no mês do início e nunca mais.
   const r = s.criarRecorrencia({
-    ...aluguel, dataInicio: '2027-03-10', dataFim: '2027-03-10',
+    ...aluguel, dataInicio: '2027-03-10', quantidadeOcorrencias: 1,
   });
+  assert.equal(r.quantidadeOcorrencias, 1);
   assert.equal(s.gerarMes(2027, 3).criados.length, 1);
-  assert.equal(r.dataFim, '2027-03-10');
+  assert.equal(s.gerarMes(2027, 4).criados.length, 0);
+  // Vazio e null significam sem fim.
+  assert.equal(s.criarRecorrencia({ ...luz, quantidadeOcorrencias: '' })
+    .quantidadeOcorrencias, null);
+  assert.equal(s.criarRecorrencia({ ...salario, quantidadeOcorrencias: null })
+    .quantidadeOcorrencias, null);
 });
 
 test('semanal gera várias ocorrências no mês, sem duplicar ao gerar de novo', (t) => {
@@ -380,24 +392,24 @@ test('anual com início dia 31 tem clamp em mês curto', (t) => {
   assert.equal(s.gerarMes(2028, 8).criados[0].dataVencimento, '2028-08-31');
 });
 
-test('nada é gerado antes de dataInicio nem depois de dataFim', (t) => {
+test('nada é gerado antes de dataInicio nem depois da última repetição', (t) => {
   const s = novoServico(t);
   s.criarRecorrencia({
-    ...aluguel, dataInicio: '2027-03-15', dataFim: '2027-05-10',
-  }); // mensal, dia 10
+    ...aluguel, dataInicio: '2027-03-15', quantidadeOcorrencias: 2,
+  }); // mensal, dia 10: ocorrências em 10/04 e 10/05
   assert.equal(s.gerarMes(2027, 2).criados.length, 0); // antes do início
   assert.equal(s.gerarMes(2027, 3).criados.length, 0); // dia 10 < 15/03
-  assert.equal(s.gerarMes(2027, 4).criados.length, 1);
-  assert.equal(s.gerarMes(2027, 5).criados.length, 1); // 10/05 = dataFim
-  assert.equal(s.gerarMes(2027, 6).criados.length, 0); // depois do fim
+  assert.equal(s.gerarMes(2027, 4).criados.length, 1); // 1ª repetição
+  assert.equal(s.gerarMes(2027, 5).criados.length, 1); // 2ª e última
+  assert.equal(s.gerarMes(2027, 6).criados.length, 0); // seria a 3ª
 });
 
-test('empréstimo mensal com vigência gera só dentro do prazo', (t) => {
+test('empréstimo mensal com número de repetições gera só as parcelas', (t) => {
   const s = novoServico(t);
   s.criarRecorrencia({
     descricao: 'Empréstimo', categoria: 'Outro', tipo: 'Saída', valor: 850,
     dia: 15, frequencia: 'mensal',
-    dataInicio: '2027-02-15', dataFim: '2027-07-15',
+    dataInicio: '2027-02-15', quantidadeOcorrencias: 6,
   });
   assert.equal(s.gerarMes(2027, 1).criados.length, 0);
   for (const mes of [2, 3, 4, 5, 6, 7]) {
@@ -406,16 +418,16 @@ test('empréstimo mensal com vigência gera só dentro do prazo', (t) => {
     assert.equal(criados[0].dataVencimento, `2027-0${mes}-15`);
   }
   assert.equal(s.gerarMes(2027, 8).criados.length, 0);
-  // Gerar de novo um mês da vigência não duplica.
+  // Gerar de novo um mês das parcelas não duplica.
   assert.equal(s.gerarMes(2027, 4).jaExistiam, 1);
 });
 
-test('semanal respeita dataFim no meio do mês', (t) => {
+test('semanal respeita o número de repetições no meio do mês', (t) => {
   const s = novoServico(t);
   s.criarRecorrencia({
     descricao: 'Feira', categoria: 'Outro', tipo: 'Saída', valor: 150,
     dia: 2, frequencia: 'semanal',
-    dataInicio: '2027-01-02', dataFim: '2027-01-20',
+    dataInicio: '2027-01-02', quantidadeOcorrencias: 3,
   });
   assert.deepEqual(
     s.gerarMes(2027, 1).criados.map((l) => l.dataVencimento),
@@ -424,19 +436,22 @@ test('semanal respeita dataFim no meio do mês', (t) => {
   assert.equal(s.gerarMes(2027, 2).criados.length, 0);
 });
 
-test('atualizar frequência e vigência vale daqui para frente', (t) => {
+test('atualizar frequência e repetições vale daqui para frente', (t) => {
   const s = novoServico(t);
   const r = s.criarRecorrencia({ ...aluguel, dataInicio: '2027-01-01' });
   s.gerarMes(2027, 1);
   const atualizada = s.atualizarRecorrencia(r.id, {
-    frequencia: 'anual', dataFim: '2027-12-31',
+    frequencia: 'anual', quantidadeOcorrencias: 2,
   });
   assert.equal(atualizada.frequencia, 'anual');
-  assert.equal(atualizada.dataFim, '2027-12-31');
-  // Limpar dataFim com texto vazio volta a vigência aberta.
-  assert.equal(s.atualizarRecorrencia(r.id, { dataFim: '' }).dataFim, null);
+  assert.equal(atualizada.quantidadeOcorrencias, 2);
+  // Limpar a quantidade com texto vazio volta a ser sem fim.
+  assert.equal(
+    s.atualizarRecorrencia(r.id, { quantidadeOcorrencias: '' }).quantidadeOcorrencias,
+    null,
+  );
   assert.throws(
-    () => s.atualizarRecorrencia(r.id, { dataInicio: '2028-01-01', dataFim: '2027-01-01' }),
+    () => s.atualizarRecorrencia(r.id, { quantidadeOcorrencias: 0 }),
     ErroRegra,
   );
 });
@@ -457,7 +472,7 @@ test('total comprometido converte frequência para equivalente mensal', (t) => {
   assert.equal(total.recorrenciasAtivas, 3);
 });
 
-test('HTTP: cria com frequência/vigência e devolve os campos novos', async (t) => {
+test('HTTP: cria com frequência/repetições e devolve os campos novos', async (t) => {
   const servidor = criarServidor(novoServico(t));
   await new Promise((resolve) => servidor.listen(0, '127.0.0.1', resolve));
   t.after(() => servidor.close());
@@ -469,24 +484,32 @@ test('HTTP: cria com frequência/vigência e devolve os campos novos', async (t)
     body: JSON.stringify({
       descricao: 'Empréstimo', categoria: 'Outro', tipo: 'Saída', valor: 850,
       dia: 15, frequencia: 'mensal',
-      dataInicio: '2027-02-15', dataFim: '2027-07-15',
+      dataInicio: '2027-02-15', quantidadeOcorrencias: 6,
     }),
   });
   assert.equal(resposta.status, 201);
   const { recorrencia } = await resposta.json();
   assert.equal(recorrencia.frequencia, 'mensal');
   assert.equal(recorrencia.dataInicio, '2027-02-15');
-  assert.equal(recorrencia.dataFim, '2027-07-15');
+  assert.equal(recorrencia.quantidadeOcorrencias, 6);
+  assert.equal('dataFim' in recorrencia, false);
 
   const invalida = await fetch(`${base}/api/recorrencias`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      ...aluguel, dataInicio: '2027-06-01', dataFim: '2027-01-01',
-    }),
+    body: JSON.stringify({ ...aluguel, quantidadeOcorrencias: 0 }),
   });
   assert.equal(invalida.status, 400);
-  assert.match((await invalida.json()).erro.mensagem, /data de fim/);
+  assert.match((await invalida.json()).erro.mensagem, /número de repetições/);
+
+  // Campo antigo dataFim: erro claro apontando o substituto.
+  const campoAntigo = await fetch(`${base}/api/recorrencias`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...aluguel, dataFim: '2027-07-15' }),
+  });
+  assert.equal(campoAntigo.status, 400);
+  assert.match((await campoAntigo.json()).erro.mensagem, /quantidadeOcorrencias/);
 });
 
 test('migração: banco no formato antigo abre e ganha os campos novos', (t) => {
@@ -531,7 +554,7 @@ test('migração: banco no formato antigo abre e ganha os campos novos', (t) => 
   const [r] = s.listarRecorrencias();
   assert.equal(r.frequencia, 'mensal');
   assert.equal(r.dataInicio, '2026-12-22'); // veio da data de criação
-  assert.equal(r.dataFim, null);
+  assert.equal(r.quantidadeOcorrencias, null);
 
   // Histórico preservado e idempotência continua valendo no mês antigo.
   const relidos = s.listarLancamentos({ ano: 2027, mes: 1 });
@@ -546,4 +569,160 @@ test('migração: banco no formato antigo abre e ganha os campos novos', (t) => 
   const repo2 = criarRepositorioRecorrencias(caminho);
   t.after(() => repo2.fechar());
   assert.equal(criarServicoRecorrencias(repo2).listarRecorrencias().length, 1);
+});
+
+test('empréstimo mensal 12x gera exatamente 12 e para no 13º mês', (t) => {
+  const s = novoServico(t);
+  s.criarRecorrencia({
+    descricao: 'Empréstimo', categoria: 'Outro', tipo: 'Saída', valor: 850,
+    dia: 15, frequencia: 'mensal',
+    dataInicio: '2027-02-15', quantidadeOcorrencias: 12,
+  });
+  let total = 0;
+  for (let mes = 1; mes <= 12; mes += 1) {
+    total += s.gerarMes(2027, mes).criados.length;
+  }
+  total += s.gerarMes(2028, 1).criados.length; // 12ª parcela
+  assert.equal(total, 12);
+  assert.equal(s.gerarMes(2028, 2).criados.length, 0); // seria a 13ª
+  // Idempotência com limite: garantir mês já gerado não duplica.
+  assert.equal(s.garantirMes(2027, 6).geracao.criados, 0);
+  assert.equal(s.listarLancamentos().length, 12);
+});
+
+test('pular direto para mês distante não fura o limite de repetições', (t) => {
+  const s = novoServico(t);
+  s.criarRecorrencia({
+    descricao: 'Empréstimo', categoria: 'Outro', tipo: 'Saída', valor: 850,
+    dia: 15, frequencia: 'mensal',
+    dataInicio: '2027-01-15', quantidadeOcorrencias: 3,
+  });
+  // Abril seria a 4ª ocorrência: não gera, mesmo sendo a primeira visita.
+  assert.equal(s.garantirMes(2027, 4).lancamentos.length, 0);
+  // As três primeiras continuam geráveis ao navegar por elas.
+  assert.equal(s.garantirMes(2027, 3).lancamentos.length, 1);
+  assert.equal(s.garantirMes(2027, 1).lancamentos.length, 1);
+  assert.equal(s.garantirMes(2027, 2).lancamentos.length, 1);
+  assert.equal(s.listarLancamentos().length, 3);
+});
+
+test('sem número de repetições, a recorrência continua sem fim', (t) => {
+  const s = novoServico(t);
+  s.criarRecorrencia({ ...aluguel, dataInicio: '2027-01-01' });
+  assert.equal(s.gerarMes(2035, 6).criados.length, 1);
+});
+
+test('reduzir repetições abaixo do já gerado não apaga nem gera mais', (t) => {
+  const s = novoServico(t);
+  const r = s.criarRecorrencia({
+    ...aluguel, dataInicio: '2027-01-01', quantidadeOcorrencias: 6,
+  });
+  for (const mes of [1, 2, 3, 4]) s.gerarMes(2027, mes);
+  assert.equal(s.listarLancamentos().length, 4);
+
+  // Reduz para 2, abaixo dos 4 já gerados: histórico fica, nada novo.
+  s.atualizarRecorrencia(r.id, { quantidadeOcorrencias: 2 });
+  assert.equal(s.gerarMes(2027, 5).criados.length, 0);
+  assert.equal(s.listarLancamentos().length, 4);
+
+  // Aumentar de novo volta a gerar, respeitando o novo limite (5 no
+  // total: maio é a 5ª ocorrência e a última).
+  s.atualizarRecorrencia(r.id, { quantidadeOcorrencias: 5 });
+  assert.equal(s.gerarMes(2027, 5).criados.length, 1);
+  assert.equal(s.gerarMes(2027, 6).criados.length, 0);
+  assert.equal(s.listarLancamentos().length, 5);
+});
+
+test('migração: data_fim antiga vira número de repetições equivalente', (t) => {
+  const { DatabaseSync } = require('node:sqlite');
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'finfam-teste-'));
+  t.after(() => fs.rmSync(pasta, { recursive: true, force: true }));
+  const caminho = path.join(pasta, 'com-data-fim.db');
+
+  // Banco no formato anterior a 2026-12-23: com data_fim.
+  const antigo = new DatabaseSync(caminho);
+  antigo.exec(`
+    CREATE TABLE recorrencias (
+      id TEXT PRIMARY KEY, descricao TEXT NOT NULL, categoria TEXT NOT NULL,
+      tipo TEXT NOT NULL CHECK (tipo IN ('Entrada', 'Saída')),
+      valor REAL NOT NULL CHECK (valor > 0),
+      dia INTEGER NOT NULL CHECK (dia BETWEEN 1 AND 31),
+      frequencia TEXT NOT NULL DEFAULT 'mensal',
+      data_inicio TEXT, data_fim TEXT,
+      ativo INTEGER NOT NULL DEFAULT 1, obs TEXT NOT NULL DEFAULT '',
+      criado_em TEXT NOT NULL
+    );
+    CREATE TABLE lancamentos (
+      id TEXT PRIMARY KEY, recorrencia_id TEXT NOT NULL,
+      descricao TEXT NOT NULL, categoria TEXT NOT NULL,
+      tipo TEXT NOT NULL CHECK (tipo IN ('Entrada', 'Saída')),
+      valor_previsto REAL NOT NULL, valor_real REAL,
+      status TEXT NOT NULL CHECK (status IN ('previsto', 'pago')),
+      data_vencimento TEXT NOT NULL, data_pagamento TEXT,
+      mes_referencia TEXT NOT NULL, forma TEXT NOT NULL, vinculo TEXT NOT NULL,
+      UNIQUE (recorrencia_id, data_vencimento)
+    );
+    INSERT INTO recorrencias VALUES
+      ('emp', 'Empréstimo', 'Outro', 'Saída', 850, 15, 'mensal',
+       '2027-02-15', '2027-07-15', 1, '', '2026-12-22T20:00:00.000Z'),
+      ('feira', 'Feira', 'Outro', 'Saída', 150, 2, 'semanal',
+       '2027-01-02', '2027-01-20', 1, '', '2026-12-22T20:00:00.000Z'),
+      ('aluguel', 'Aluguel', 'Moradia', 'Saída', 1800, 10, 'mensal',
+       '2027-01-01', NULL, 1, '', '2026-12-22T20:00:00.000Z'),
+      ('nunca', 'Nunca gerou', 'Outro', 'Saída', 100, 10, 'mensal',
+       '2027-03-15', '2027-03-20', 1, '', '2026-12-22T20:00:00.000Z');
+    INSERT INTO lancamentos VALUES
+      ('l1', 'emp', 'Empréstimo', 'Outro', 'Saída', 850, NULL, 'previsto',
+       '2027-02-15', NULL, '2027-02', 'Auto', 'Recorrência');
+  `);
+  antigo.close();
+
+  const repositorio = criarRepositorioRecorrencias(caminho);
+  const s = criarServicoRecorrencias(repositorio);
+  const porDescricao = Object.fromEntries(
+    s.listarRecorrencias().map((r) => [r.descricao, r]),
+  );
+  // Mensal fev–jul = 6 parcelas; semanal 02, 09, 16/01 = 3; sem fim = null.
+  assert.equal(porDescricao['Empréstimo'].quantidadeOcorrencias, 6);
+  assert.equal(porDescricao.Feira.quantidadeOcorrencias, 3);
+  assert.equal(porDescricao.Aluguel.quantidadeOcorrencias, null);
+  assert.equal('dataFim' in porDescricao['Empréstimo'], false);
+  // Vigência antiga sem nenhuma ocorrência: pausada, sem quantidade.
+  assert.equal(porDescricao['Nunca gerou'].quantidadeOcorrencias, null);
+  assert.equal(porDescricao['Nunca gerou'].ativo, false);
+
+  // Comportamento preservado: empréstimo gera mar–jul (fev já existia)
+  // e para em agosto; histórico intacto.
+  for (const mes of [3, 4, 5, 6, 7]) {
+    assert.equal(
+      s.garantirMes(2027, mes).lancamentos
+        .filter((l) => l.descricao === 'Empréstimo').length,
+      1, `mês ${mes}`,
+    );
+  }
+  assert.equal(
+    s.garantirMes(2027, 8).lancamentos
+      .filter((l) => l.descricao === 'Empréstimo').length,
+    0,
+  );
+  assert.equal(s.listarLancamentos({ ano: 2027, mes: 2 })
+    .filter((l) => l.descricao === 'Empréstimo').length, 1);
+  repositorio.fechar();
+
+  // Coluna antiga removida; reabrir não quebra nem reconverte.
+  const conferido = new DatabaseSync(caminho);
+  const colunas = conferido.prepare('PRAGMA table_info(recorrencias)').all()
+    .map((c) => c.name);
+  conferido.close();
+  assert.ok(colunas.includes('quantidade_ocorrencias'));
+  assert.equal(colunas.includes('data_fim'), false);
+
+  const repo2 = criarRepositorioRecorrencias(caminho);
+  t.after(() => repo2.fechar());
+  const s2 = criarServicoRecorrencias(repo2);
+  assert.equal(
+    s2.listarRecorrencias().find((r) => r.descricao === 'Empréstimo')
+      .quantidadeOcorrencias,
+    6,
+  );
 });

@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS recorrencias (
   dia         INTEGER NOT NULL CHECK (dia BETWEEN 1 AND 31),
   frequencia  TEXT NOT NULL DEFAULT 'mensal',
   data_inicio TEXT,
-  data_fim    TEXT,
+  quantidade_ocorrencias INTEGER,
   ativo       INTEGER NOT NULL DEFAULT 1,
   obs         TEXT NOT NULL DEFAULT '',
   criado_em   TEXT NOT NULL
@@ -52,9 +52,78 @@ CREATE TABLE IF NOT EXISTS lancamentos (
 );
 `;
 
-// Migração de bancos criados antes de frequencia/data_inicio/data_fim e
-// da chave única por data de vencimento. Idempotente: rodar de novo em
-// banco já migrado não faz nada.
+// --- Migração: data_fim -> quantidade_ocorrencias -------------------
+// Bancos criados até 2026-12-23 tinham data_fim (data de encerramento).
+// A pedido do dono do produto, o fim da recorrência passou a ser o
+// número de repetições. Na abertura, cada data_fim preenchida vira a
+// quantidade equivalente de ocorrências dentro da vigência antiga
+// [data_inicio, data_fim], contada pela frequência — assim um
+// empréstimo mensal de fev a jul vira "6x" e continua gerando
+// exatamente os mesmos meses. Depois da conversão a coluna data_fim é
+// removida. Histórico já gerado não é tocado.
+//
+// A contagem abaixo espelha as regras de ocorrência do serviço
+// (services/recorrencias.js) só para esta conversão única; a regra de
+// geração continua morando no serviço.
+
+const PASSO_DIAS_MIGRACAO = { semanal: 7, quinzenal: 14 };
+const PASSO_MESES_MIGRACAO = { bimestral: 2, trimestral: 3, semestral: 6, anual: 12 };
+
+function dataDoMesMigracao(ano, mes, dia) {
+  const ultimoDia = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+  const mm = String(mes).padStart(2, '0');
+  const dd = String(Math.min(dia, ultimoDia)).padStart(2, '0');
+  return `${ano}-${mm}-${dd}`;
+}
+
+// Quantas ocorrências caem em [dataInicio, dataFim], inclusive.
+function contarOcorrenciasAte(r, dataFim) {
+  if (!r.data_inicio || dataFim < r.data_inicio) return 0;
+
+  if (PASSO_DIAS_MIGRACAO[r.frequencia]) {
+    const dias = Math.round(
+      (Date.parse(`${dataFim}T00:00:00Z`) - Date.parse(`${r.data_inicio}T00:00:00Z`)) / 86400000,
+    );
+    return Math.floor(dias / PASSO_DIAS_MIGRACAO[r.frequencia]) + 1;
+  }
+
+  if (r.frequencia === 'mensal' || !PASSO_MESES_MIGRACAO[r.frequencia]) {
+    // Mensal: uma por mês no campo dia (clamp em mês curto), só dentro
+    // da vigência. Frequência desconhecida cai aqui como mensal.
+    let [ano, mes] = r.data_inicio.split('-').map(Number);
+    let total = 0;
+    for (;;) {
+      const data = dataDoMesMigracao(ano, mes, r.dia);
+      if (data > dataFim && data.slice(0, 7) > dataFim.slice(0, 7)) break;
+      if (data >= r.data_inicio && data <= dataFim) total += 1;
+      mes += 1;
+      if (mes === 13) { mes = 1; ano += 1; }
+      if (ano > 9999) break;
+    }
+    return total;
+  }
+
+  // Bimestral/trimestral/semestral/anual: a partir de data_inicio
+  // somando o período em meses, com clamp de fim de mês.
+  const passo = PASSO_MESES_MIGRACAO[r.frequencia];
+  const [anoInicio, mesInicio, diaInicio] = r.data_inicio.split('-').map(Number);
+  let total = 0;
+  for (let k = 0; ; k += 1) {
+    const meses = (mesInicio - 1) + k * passo;
+    const ano = anoInicio + Math.floor(meses / 12);
+    const mes = (meses % 12) + 1;
+    if (ano > 9999) break;
+    const data = dataDoMesMigracao(ano, mes, diaInicio);
+    if (data > dataFim) break;
+    total += 1;
+  }
+  return total;
+}
+
+// Migração de bancos antigos: campos de frequência/início, conversão
+// de data_fim para quantidade_ocorrencias e chave única por data de
+// vencimento. Idempotente: rodar de novo em banco já migrado não faz
+// nada.
 function migrar(db) {
   const colunas = db.prepare('PRAGMA table_info(recorrencias)').all()
     .map((c) => c.name);
@@ -64,8 +133,8 @@ function migrar(db) {
   if (!colunas.includes('data_inicio')) {
     db.exec('ALTER TABLE recorrencias ADD COLUMN data_inicio TEXT');
   }
-  if (!colunas.includes('data_fim')) {
-    db.exec('ALTER TABLE recorrencias ADD COLUMN data_fim TEXT');
+  if (!colunas.includes('quantidade_ocorrencias')) {
+    db.exec('ALTER TABLE recorrencias ADD COLUMN quantidade_ocorrencias INTEGER');
   }
   // Recorrências antigas: vigência começa na data em que foram criadas.
   db.exec(`
@@ -73,6 +142,34 @@ function migrar(db) {
     SET data_inicio = substr(criado_em, 1, 10)
     WHERE data_inicio IS NULL OR data_inicio = ''
   `);
+
+  if (colunas.includes('data_fim')) {
+    const comFim = db.prepare(
+      'SELECT * FROM recorrencias WHERE data_fim IS NOT NULL AND data_fim != \'\'',
+    ).all();
+    const converter = db.prepare(
+      'UPDATE recorrencias SET quantidade_ocorrencias = ? WHERE id = ?',
+    );
+    const pausar = db.prepare(
+      'UPDATE recorrencias SET ativo = 0 WHERE id = ?',
+    );
+    for (const r of comFim) {
+      if (r.quantidade_ocorrencias !== null && r.quantidade_ocorrencias !== undefined) {
+        continue; // quantidade já definida vence; data_fim é descartada
+      }
+      const quantidade = contarOcorrenciasAte(r, r.data_fim);
+      if (quantidade > 0) {
+        converter.run(quantidade, r.id);
+      } else {
+        // Nenhuma ocorrência caía na vigência antiga (ex.: mensal dia
+        // 10, início dia 15 e fim dia 20 do mesmo mês): a recorrência
+        // nunca gerou nem geraria. Pausa para preservar esse
+        // comportamento sem inventar uma quantidade.
+        pausar.run(r.id);
+      }
+    }
+    db.exec('ALTER TABLE recorrencias DROP COLUMN data_fim');
+  }
 
   const tabela = db.prepare(
     "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'lancamentos'",
@@ -121,7 +218,7 @@ function linhaParaRecorrencia(linha) {
     dia: linha.dia,
     frequencia: linha.frequencia || 'mensal',
     dataInicio: linha.data_inicio,
-    dataFim: linha.data_fim,
+    quantidadeOcorrencias: linha.quantidade_ocorrencias ?? null,
     ativo: linha.ativo === 1,
     obs: linha.obs,
     criadoEm: linha.criado_em,
@@ -162,10 +259,10 @@ function criarRepositorioRecorrencias(caminhoBanco) {
       db.prepare(`
         INSERT INTO recorrencias
           (id, descricao, categoria, tipo, valor, dia, frequencia,
-           data_inicio, data_fim, ativo, obs, criado_em)
+           data_inicio, quantidade_ocorrencias, ativo, obs, criado_em)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(r.id, r.descricao, r.categoria, r.tipo, r.valor, r.dia,
-        r.frequencia, r.dataInicio, r.dataFim,
+        r.frequencia, r.dataInicio, r.quantidadeOcorrencias ?? null,
         r.ativo ? 1 : 0, r.obs, r.criadoEm);
       return r;
     },
@@ -185,10 +282,10 @@ function criarRepositorioRecorrencias(caminhoBanco) {
       db.prepare(`
         UPDATE recorrencias
         SET descricao = ?, categoria = ?, tipo = ?, valor = ?, dia = ?,
-            frequencia = ?, data_inicio = ?, data_fim = ?, ativo = ?, obs = ?
+            frequencia = ?, data_inicio = ?, quantidade_ocorrencias = ?, ativo = ?, obs = ?
         WHERE id = ?
       `).run(r.descricao, r.categoria, r.tipo, r.valor, r.dia,
-        r.frequencia, r.dataInicio, r.dataFim,
+        r.frequencia, r.dataInicio, r.quantidadeOcorrencias ?? null,
         r.ativo ? 1 : 0, r.obs, r.id);
       return r;
     },

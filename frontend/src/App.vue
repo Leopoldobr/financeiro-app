@@ -147,18 +147,17 @@ async function pagar(lancamento, valorRealTexto) {
 }
 
 async function carregarExemplos() {
-  // Exemplos só via API, como qualquer cadastro. A vigência começa no
-  // primeiro dia do mês atual para os lançamentos já aparecerem no mês
-  // selecionado; o empréstimo demonstra frequência + início e fim.
+  // Exemplos só via API, como qualquer cadastro. O início é o primeiro
+  // dia do mês atual para os lançamentos já aparecerem no mês
+  // selecionado; o empréstimo demonstra o número de repetições (12x).
   const agora = new Date();
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const inicioMes = iso(new Date(agora.getFullYear(), agora.getMonth(), 1));
-  const fimEmprestimo = iso(new Date(agora.getFullYear() + 1, agora.getMonth(), 15));
   const exemplos = [
     { descricao: 'Aluguel', categoria: 'Moradia', tipo: 'Saída', valor: 1800, dia: 10, frequencia: 'mensal', dataInicio: inicioMes },
     { descricao: 'Conta de luz', categoria: 'Luz', tipo: 'Saída', valor: 220.5, dia: 31, frequencia: 'mensal', dataInicio: inicioMes },
     { descricao: 'Salário', categoria: 'Outro', tipo: 'Entrada', valor: 7300, dia: 5, frequencia: 'mensal', dataInicio: inicioMes },
-    { descricao: 'Empréstimo', categoria: 'Outro', tipo: 'Saída', valor: 850, dia: 15, frequencia: 'mensal', dataInicio: inicioMes, dataFim: fimEmprestimo },
+    { descricao: 'Empréstimo', categoria: 'Outro', tipo: 'Saída', valor: 850, dia: 15, frequencia: 'mensal', dataInicio: inicioMes, quantidadeOcorrencias: 12 },
   ];
   const resultado = await agir(async () => {
     for (const exemplo of exemplos) {

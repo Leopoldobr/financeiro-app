@@ -10,6 +10,17 @@ versão: a do monorepo.
 
 ### Alterado
 
+- Número de repetições no lugar da data de encerramento: a recorrência
+  ganha `quantidadeOcorrencias` (opcional; vazio = sem fim) e perde o
+  campo `dataFim` da API e da interface — **mudança de contrato**.
+  Empréstimo mensal com 12 repetições gera exatamente 12 lançamentos a
+  partir da data de início, e nada no 13º mês; pular para um mês
+  distante não fura o limite, e reduzir a quantidade abaixo do já
+  gerado não apaga o histórico. Bancos existentes com data de fim são
+  migrados na abertura: a data vira a quantidade equivalente de
+  ocorrências dentro da vigência antiga, sem perder histórico, e a
+  coluna antiga é removida. No modal, o campo vira "Número de
+  repetições (opcional)" e a lista mostra "mensal · 12x".
 - Fim do botão "Gerar mês": selecionar o mês basta, como na primeira
   versão. Ao abrir a tela e ao trocar o mês, a interface chama o novo
   `POST /api/lancamentos/garantir-mes`, que gera os previstos que

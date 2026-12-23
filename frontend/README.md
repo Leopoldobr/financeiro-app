@@ -35,7 +35,7 @@ src/estilo.css              visual verde do FinFam, responsivo
 src/components/
   ResumoMes.vue             números vindos da API
   ModalRecorrencias.vue     modal: formulário + lista de recorrentes
-  FormularioRecorrencia.vue coleta (frequência, vigência); valida o backend
+  FormularioRecorrencia.vue coleta (frequência, início, repetições); valida o backend
   ListaRecorrencias.vue     recorrentes cadastrados + estado vazio/exemplos
   LancamentosMes.vue        previsto × pago, em colunas Entradas | Saídas
 ```

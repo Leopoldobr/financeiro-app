@@ -25,8 +25,9 @@ data/              banco local (criado no start; apagar reseta)
 
 Serviço atual: **recorrências (Contas fixas)** — validação, frequência
 (semanal, quinzenal, mensal, bimestral, trimestral, semestral, anual) e
-vigência (data de início e fim opcional), garantir o mês sem duplicar
-respeitando frequência/vigência (a interface chama ao selecionar o mês;
+data de início e número de repetições opcional (vazio = sem fim),
+garantir o mês sem duplicar respeitando frequência, início e limite de
+repetições (a interface chama ao selecionar o mês;
 não há botão de gerar), dia 31 em mês curto, previsto × pago,
 total comprometido (equivalente mensal) e resumo do mês. Bancos antigos
 são migrados na abertura. Endpoints e payloads: `../docs/contrato-api.md`.

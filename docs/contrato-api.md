@@ -61,7 +61,7 @@ Objeto **recorrência**:
   "dia": 31,
   "frequencia": "mensal",
   "dataInicio": "2026-12-01",
-  "dataFim": null,
+  "quantidadeOcorrencias": null,
   "ativo": true,
   "obs": "",
   "criadoEm": "2026-12-22T20:45:22.665Z"
@@ -78,21 +78,29 @@ Regras (aplicadas pelo backend; a interface não valida):
 - `dia` inteiro de 1 a 31 (em mês curto, o vencimento cai no último dia);
 - `frequencia`: `semanal`, `quinzenal`, `mensal`, `bimestral`,
   `trimestral`, `semestral` ou `anual` (padrão `mensal`);
-- `dataInicio`: início da vigência, `AAAA-MM-DD` (padrão: hoje);
-- `dataFim`: fim da vigência, `AAAA-MM-DD` ou `null`/ausente para
-  vigência aberta (útil para empréstimo com prazo); não pode ser
-  anterior a `dataInicio`;
+- `dataInicio`: a partir de quando a recorrência vale, `AAAA-MM-DD`
+  (padrão: hoje);
+- `quantidadeOcorrencias`: número de repetições, inteiro positivo, ou
+  `null`/ausente/vazio para sem fim. Ex.: empréstimo mensal com
+  `quantidadeOcorrencias: 12` gera exatamente 12 lançamentos a partir
+  de `dataInicio`, e nada no 13º mês. A N-ésima ocorrência, contada
+  desde `dataInicio`, é a última — pular direto para um mês distante
+  não fura o limite. Reduzir a quantidade abaixo do já gerado não
+  apaga o histórico nem gera nada novo; aumentar volta a gerar até o
+  novo limite. (Substituiu o antigo campo `dataFim` em 2026-12-23;
+  mandar `dataFim` agora é erro `400` apontando o substituto.)
 - `ativo` booleano (padrão `true`); `obs` texto opcional.
 
-Como a frequência e a vigência geram ocorrências:
+Como a frequência, o início e as repetições geram ocorrências:
 
 - **mensal**: uma ocorrência por mês, no `dia` (com clamp em mês curto),
-  só se cair dentro da vigência;
+  a partir de `dataInicio`;
 - **semanal/quinzenal**: ocorrências de 7 em 7 (ou 14 em 14) dias a
   partir de `dataInicio` — um mês pode ter várias;
 - **bimestral/trimestral/semestral/anual**: ocorrências a partir de
   `dataInicio` somando 2/3/6/12 meses, com clamp de fim de mês;
-- nada é gerado antes de `dataInicio` nem depois de `dataFim`.
+- nada é gerado antes de `dataInicio` nem depois da última repetição
+  (`quantidadeOcorrencias`), quando houver limite.
 
 O `totalComprometido` converte cada recorrência ativa para equivalente
 mensal conforme a frequência (semanal × 52/12, quinzenal × 26/12,
@@ -175,7 +183,8 @@ do previsto (conta variável, confirmação manual).
 
 Garante o mês e devolve o que a tela precisa, numa chamada só: gera os
 lançamentos **previstos** que faltam a partir das recorrências ativas,
-respeitando frequência e vigência de cada uma (uma semanal gera várias
+respeitando frequência, início e número de repetições de cada uma
+(uma semanal gera várias
 ocorrências no mesmo mês), e já retorna os lançamentos e o resumo do
 mês. Idempotente: garantir o mesmo mês de novo não duplica — a chave
 única é (recorrência, data de vencimento).
@@ -245,7 +254,9 @@ novo); `400` `valor_invalido` (valor real ≤ 0); `400` `data_invalida`.
 
 Sugestões de 2026-12-11, fáceis de mudar no serviço: previsto × pago
 desde já; valor variável com confirmação manual (sem média automática);
-lembrete de vencimento ainda fora. Frequência e vigência (data de
-início/fim) entraram em 2026-12-22 a pedido do dono do produto. A
+lembrete de vencimento ainda fora. Frequência e data de início
+entraram em 2026-12-22 a pedido do dono do produto; a data de
+encerramento (`dataFim`) foi trocada pelo número de repetições
+(`quantidadeOcorrencias`) em 2026-12-23, também a pedido dele. A
 geração do mês, que era manual (botão), passou a ser automática ao
 visualizar o mês em 2026-12-23, também a pedido dele.

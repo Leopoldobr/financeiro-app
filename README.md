@@ -18,8 +18,9 @@ validação em português. Cada camada do backend também é separada:
 rotas finas → serviço (regras) → repositório (único SQL) → SQLite.
 
 Hoje o único serviço é o de **recorrências (Contas fixas)** — com
-frequência (semanal a anual) e vigência (data de início e fim opcional,
-para empréstimo com prazo). Protótipo local, sem login e sem dados
+frequência (semanal a anual), data de início e número de repetições
+opcional (empréstimo de 12 parcelas = mensal, 12 repetições; vazio =
+sem fim). Protótipo local, sem login e sem dados
 compartilhados ainda. Na tela, os lançamentos do mês vêm primeiro, em
 duas colunas (Entradas | Saídas), depois o resumo; o cadastro de
 lançamentos recorrentes fica num modal, aberto pelo botão
@@ -89,8 +90,9 @@ cd frontend && npm run build  # gera frontend/dist/
 ## Banco de dados
 
 SQLite em `backend/data/finfam.db`, criado automaticamente no primeiro
-start. Bancos criados antes de frequência/vigência são migrados
-automaticamente na abertura, sem perder dados. **Resetar o protótipo =
+start. Bancos antigos são migrados automaticamente na abertura, sem
+perder dados — inclusive a antiga data de encerramento, convertida
+para o número equivalente de repetições. **Resetar o protótipo =
 apagar a pasta `backend/data/`.**
 Outro caminho: `FINFAM_DB_PATH=/caminho/finfam.db npm start`.
 

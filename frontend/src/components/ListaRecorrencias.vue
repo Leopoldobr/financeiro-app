@@ -21,9 +21,7 @@ const ROTULO_FREQUENCIA = {
 };
 
 function vigencia(r) {
-  const inicio = r.dataInicio ? `desde ${dataBr(r.dataInicio)}` : '';
-  const fim = r.dataFim ? ` até ${dataBr(r.dataFim)}` : '';
-  return inicio + fim;
+  return r.dataInicio ? `desde ${dataBr(r.dataInicio)}` : '';
 }
 </script>
 
@@ -34,7 +32,7 @@ function vigencia(r) {
       <p class="vazio">
         Nenhum lançamento recorrente ainda. Cadastre o primeiro no
         formulário acima — ou carregue exemplos (aluguel, luz, salário e
-        um empréstimo com vigência) para ver o fluxo funcionando.
+        um empréstimo de 12 repetições) para ver o fluxo funcionando.
       </p>
       <button type="button" :disabled="ocupado" @click="emit('carregar-exemplos')">
         Carregar exemplos
@@ -49,6 +47,8 @@ function vigencia(r) {
         <div class="meta">
           {{ r.categoria }} · {{ r.tipo }} ·
           {{ ROTULO_FREQUENCIA[r.frequencia] || r.frequencia }}<template
+            v-if="r.quantidadeOcorrencias"
+          > · {{ r.quantidadeOcorrencias }}x</template><template
             v-if="r.frequencia === 'mensal'"
           >, todo dia {{ r.dia }}</template><template
             v-if="vigencia(r)"
