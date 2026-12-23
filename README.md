@@ -23,7 +23,9 @@ para empréstimo com prazo). Protótipo local, sem login e sem dados
 compartilhados ainda. Na tela, os lançamentos do mês vêm primeiro, em
 duas colunas (Entradas | Saídas), depois o resumo; o cadastro de
 lançamentos recorrentes fica num modal, aberto pelo botão
-"+ Novo lançamento recorrente".
+"+ Novo lançamento recorrente". Não há botão de gerar mês: selecionar
+o mês basta — o serviço garante os lançamentos previstos daquele mês
+automaticamente ao visualizar.
 
 ## Como rodar
 

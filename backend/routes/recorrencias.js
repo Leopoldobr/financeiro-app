@@ -61,13 +61,6 @@ async function tratarRotasRecorrencias(req, res, url, servico) {
       return true;
     }
 
-    // Antes de /api/recorrencias/:id para "gerar-mes" não virar um id.
-    if (caminho === '/api/recorrencias/gerar-mes' && metodo === 'POST') {
-      const corpo = await lerCorpoJson(req);
-      responderJson(res, 200, servico.gerarMes(corpo.ano, corpo.mes));
-      return true;
-    }
-
     const rotaRecorrencia = caminho.match(/^\/api\/recorrencias\/([^/]+)$/);
     if (rotaRecorrencia) {
       const id = decodeURIComponent(rotaRecorrencia[1]);
@@ -87,6 +80,16 @@ async function tratarRotasRecorrencias(req, res, url, servico) {
     }
 
     // ---- Lançamentos gerados ----
+    // Garante o mês: gera os previstos que faltam (idempotente) e já
+    // devolve lançamentos + resumo. É um POST explícito — a geração é
+    // efeito declarado, não escondido num GET. A interface chama ao
+    // abrir a tela e ao trocar o mês; não há botão de gerar.
+    if (caminho === '/api/lancamentos/garantir-mes' && metodo === 'POST') {
+      const corpo = await lerCorpoJson(req);
+      responderJson(res, 200, servico.garantirMes(corpo.ano, corpo.mes));
+      return true;
+    }
+
     if (caminho === '/api/lancamentos' && metodo === 'GET') {
       const filtro = {};
       if (url.searchParams.has('ano')) filtro.ano = url.searchParams.get('ano');

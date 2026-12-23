@@ -83,6 +83,40 @@ test('gerar o mesmo mês duas vezes não duplica (idempotente)', (t) => {
   assert.equal(s.listarLancamentos({ ano: 2027, mes: 1 }).length, 2);
 });
 
+test('garantir mês gera e devolve lançamentos + resumo, respeitando vigência', (t) => {
+  const s = novoServico(t);
+  // Empréstimo mensal com vigência: só março a maio de 2027.
+  s.criarRecorrencia({
+    descricao: 'Empréstimo', categoria: 'Outro', tipo: 'Saída', valor: 850,
+    dia: 15, frequencia: 'mensal', dataInicio: '2027-03-01', dataFim: '2027-05-15',
+  });
+  s.criarRecorrencia({
+    descricao: 'Feira', categoria: 'Outro', tipo: 'Saída', valor: 200,
+    dia: 1, frequencia: 'semanal', dataInicio: '2027-01-01',
+  });
+
+  // Mês antes da vigência do empréstimo: só a feira semanal aparece.
+  const janeiro = s.garantirMes(2027, 1);
+  assert.ok(janeiro.lancamentos.length > 1);
+  assert.ok(janeiro.lancamentos.every((l) => l.descricao === 'Feira'));
+  assert.equal(janeiro.resumo.saidas.quantidade, janeiro.lancamentos.length);
+
+  // Dentro da vigência, o empréstimo entra; garantir de novo não duplica.
+  const abril = s.garantirMes(2027, 4);
+  assert.equal(
+    abril.lancamentos.filter((l) => l.descricao === 'Empréstimo').length, 1,
+  );
+  const abrilDeNovo = s.garantirMes(2027, 4);
+  assert.equal(abrilDeNovo.geracao.criados, 0);
+  assert.equal(abrilDeNovo.lancamentos.length, abril.lancamentos.length);
+
+  // Depois do fim da vigência, empréstimo não gera mais.
+  const junho = s.garantirMes(2027, 6);
+  assert.ok(junho.lancamentos.every((l) => l.descricao !== 'Empréstimo'));
+
+  assert.throws(() => s.garantirMes(2027, 13), ErroRegra);
+});
+
 test('mês curto: dia 31 em fevereiro cai no último dia do mês', (t) => {
   const s = novoServico(t);
   s.criarRecorrencia(luz); // dia 31
@@ -200,12 +234,26 @@ test('HTTP: fluxo completo e erro de regra em português', async (t) => {
   const erro = await invalida.json();
   assert.match(erro.erro.mensagem, /entre 1 e 31/);
 
-  const geracao = await (await fetch(`${base}/api/recorrencias/gerar-mes`, {
+  // Garantir o mês gera e já devolve lançamentos + resumo, numa chamada.
+  const garantido = await (await fetch(`${base}/api/lancamentos/garantir-mes`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ ano: 2027, mes: 2 }),
   })).json();
-  assert.equal(geracao.criados[0].dataVencimento, '2027-02-28');
+  assert.equal(garantido.mesReferencia, '2027-02');
+  assert.equal(garantido.geracao.criados, 1);
+  assert.equal(garantido.lancamentos[0].dataVencimento, '2027-02-28');
+  assert.equal(garantido.resumo.saidas.pendente, 220.5);
+
+  // Garantir de novo (voltar ao mesmo mês) não duplica.
+  const deNovo = await (await fetch(`${base}/api/lancamentos/garantir-mes`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ano: 2027, mes: 2 }),
+  })).json();
+  assert.equal(deNovo.geracao.criados, 0);
+  assert.equal(deNovo.geracao.jaExistiam, 1);
+  assert.equal(deNovo.lancamentos.length, 1);
 
   const resumo = await (await fetch(`${base}/api/lancamentos/resumo?ano=2027&mes=2`)).json();
   assert.equal(resumo.saidas.pendente, 220.5);

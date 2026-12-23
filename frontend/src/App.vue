@@ -9,7 +9,15 @@
      Ordem da página (pedido de 2026-12-22): primeiro os lançamentos do
      mês, em duas colunas (Entradas | Saídas), depois o resumo. O
      formulário e a lista de lançamentos recorrentes ficam num modal,
-     aberto pelo botão "+ Novo lançamento recorrente". -->
+     aberto pelo botão "+ Novo lançamento recorrente".
+
+     Sem botão de gerar (pedido de 2026-12-23, como na primeira versão):
+     selecionar o mês basta. Ao abrir e ao trocar o mês, a tela pede ao
+     serviço para garantir o mês (POST /api/lancamentos/garantir-mes),
+     que materializa os previstos que faltam sem duplicar e já devolve
+     lançamentos + resumo. A geração continua existindo no backend —
+     é o que permite previsto × pago e histórico —, só deixou de ser
+     um clique do usuário. -->
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import { api } from './api.js';
@@ -30,6 +38,7 @@ const resumo = ref(null);
 const mesValor = ref(mesAtual()); // 'AAAA-MM', formato do input type=month
 const carregando = ref(true);
 const ocupado = ref(false);
+const atualizandoMes = ref(false);
 const mensagem = ref('');
 const erroGeral = ref('');
 const erroFormulario = ref('');
@@ -42,17 +51,29 @@ const anoMes = computed(() => {
 });
 const rotuloMes = computed(() => nomeMes(anoMes.value.ano, anoMes.value.mes));
 
+// Cada pedido de mês ganha um número de sequência: se o usuário trocar
+// de mês rápido, a resposta antiga que chegar atrasada é descartada em
+// vez de mostrar lançamentos do mês errado. (Duplicar, nunca duplica:
+// a geração no serviço é idempotente.)
+let sequenciaMes = 0;
+
+function aplicarMes(resultado, sequencia) {
+  if (sequencia !== sequenciaMes) return false;
+  lancamentos.value = resultado.lancamentos;
+  resumo.value = resultado.resumo;
+  return true;
+}
+
 async function carregarTudo() {
   const { ano, mes } = anoMes.value;
-  const [lista, doMes, resumoDoMes] = await Promise.all([
+  const sequencia = ++sequenciaMes;
+  const [lista, doMes] = await Promise.all([
     api.listarRecorrencias(),
-    api.listarLancamentos(ano, mes),
-    api.resumoMes(ano, mes),
+    api.garantirMes(ano, mes),
   ]);
   recorrencias.value = lista.recorrencias;
   totalComprometido.value = lista.totalComprometido;
-  lancamentos.value = doMes.lancamentos;
-  resumo.value = resumoDoMes;
+  aplicarMes(doMes, sequencia);
 }
 
 // Roda uma ação chamando a API, recarrega a tela e traduz o resultado
@@ -115,16 +136,6 @@ async function excluir(recorrencia) {
   }
 }
 
-async function gerarMes() {
-  const { ano, mes } = anoMes.value;
-  const resultado = await agir(() => api.gerarMes(ano, mes));
-  if (resultado) {
-    mensagem.value =
-      `Mês de ${rotuloMes.value} gerado: ${resultado.criados.length} lançamento(s) ` +
-      `criado(s), ${resultado.jaExistiam} já existia(m).`;
-  }
-}
-
 async function pagar(lancamento, valorRealTexto) {
   const corpo = String(valorRealTexto).trim() === ''
     ? {}
@@ -137,8 +148,8 @@ async function pagar(lancamento, valorRealTexto) {
 
 async function carregarExemplos() {
   // Exemplos só via API, como qualquer cadastro. A vigência começa no
-  // primeiro dia do mês atual para o "Gerar mês" já mostrar tudo; o
-  // empréstimo demonstra frequência + data de início e de fim.
+  // primeiro dia do mês atual para os lançamentos já aparecerem no mês
+  // selecionado; o empréstimo demonstra frequência + início e fim.
   const agora = new Date();
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const inicioMes = iso(new Date(agora.getFullYear(), agora.getMonth(), 1));
@@ -156,14 +167,28 @@ async function carregarExemplos() {
     return true;
   });
   if (resultado) {
-    mensagem.value = 'Exemplos criados. Feche o modal e gere o mês para ver os lançamentos.';
+    mensagem.value = 'Exemplos criados. Feche o modal: os lançamentos já estão no mês selecionado.';
   }
 }
 
+// Selecionar o mês basta: garante o mês no serviço e mostra os
+// lançamentos. A lista anterior fica visível enquanto carrega (sem
+// piscar tela vazia); erro do serviço aparece como ele mandou.
 async function trocarMes() {
   if (!mesValor.value) return;
   mensagem.value = '';
-  await agir(() => Promise.resolve());
+  erroGeral.value = '';
+  const { ano, mes } = anoMes.value;
+  const sequencia = ++sequenciaMes;
+  atualizandoMes.value = true;
+  try {
+    const resultado = await api.garantirMes(ano, mes);
+    aplicarMes(resultado, sequencia);
+  } catch (erro) {
+    if (sequencia === sequenciaMes) erroGeral.value = erro.message;
+  } finally {
+    if (sequencia === sequenciaMes) atualizandoMes.value = false;
+  }
 }
 
 onMounted(() => {
@@ -193,12 +218,7 @@ onMounted(() => {
             Mês
             <input v-model="mesValor" type="month" @change="trocarMes">
           </label>
-          <button
-            class="principal" type="button" :disabled="ocupado"
-            @click="gerarMes"
-          >
-            Gerar mês
-          </button>
+          <span v-if="atualizandoMes" class="meta" role="status">Atualizando…</span>
           <button
             class="principal destaque" type="button" :disabled="ocupado"
             @click="abrirModal"

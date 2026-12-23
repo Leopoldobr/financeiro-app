@@ -8,6 +8,16 @@ versão: a do monorepo.
 
 ## [Não lançado]
 
+### Alterado
+
+- Fim do botão "Gerar mês": selecionar o mês basta, como na primeira
+  versão. Ao abrir a tela e ao trocar o mês, a interface chama o novo
+  `POST /api/lancamentos/garantir-mes`, que gera os previstos que
+  faltam (idempotente, respeitando frequência e vigência) e já devolve
+  lançamentos + resumo. A geração continua no serviço — é o que
+  permite previsto × pago e histórico —, só deixou de ser manual. O
+  endpoint antigo `POST /api/recorrencias/gerar-mes` foi removido.
+
 ## [0.1.0] - 2026-12-23
 
 Primeira release. Monorepo com dois projetos separados no mesmo

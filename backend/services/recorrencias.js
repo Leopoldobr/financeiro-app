@@ -304,6 +304,24 @@ function criarServicoRecorrencias(repositorio) {
     return { mesReferencia: chaveMes, criados, jaExistiam };
   }
 
+  // Garante o mês e devolve o que a tela precisa numa chamada só:
+  // gera os previstos que faltam (idempotente, como gerarMes) e já
+  // retorna os lançamentos e o resumo do mês. É o que a interface chama
+  // ao abrir e ao trocar o mês — para o usuário, selecionar o mês
+  // basta; não há botão de gerar. Materializar os previstos continua
+  // necessário: é o que permite previsto × pago, valor real ao pagar e
+  // histórico preservado quando a recorrência muda depois.
+  function garantirMes(ano, mes) {
+    const geracao = gerarMes(ano, mes); // valida ano/mês
+    const { ano: a, mes: m } = validarAnoMes(ano, mes);
+    return {
+      mesReferencia: geracao.mesReferencia,
+      geracao: { criados: geracao.criados.length, jaExistiam: geracao.jaExistiam },
+      lancamentos: listarLancamentos({ ano: a, mes: m }),
+      resumo: resumoMes(a, m),
+    };
+  }
+
   function listarLancamentos(filtro = {}) {
     let lista = repositorio.listarLancamentos();
     if (filtro.ano !== undefined || filtro.mes !== undefined) {
@@ -407,6 +425,7 @@ function criarServicoRecorrencias(repositorio) {
     atualizarRecorrencia,
     excluirRecorrencia,
     gerarMes,
+    garantirMes,
     listarLancamentos,
     marcarPago,
     totalComprometido,

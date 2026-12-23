@@ -38,12 +38,11 @@ export const api = {
     chamarApi(`/api/recorrencias/${encodeURIComponent(id)}`, { method: 'PATCH', body: dados }),
   excluirRecorrencia: (id) =>
     chamarApi(`/api/recorrencias/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  gerarMes: (ano, mes) =>
-    chamarApi('/api/recorrencias/gerar-mes', { method: 'POST', body: { ano, mes } }),
-  listarLancamentos: (ano, mes) =>
-    chamarApi(`/api/lancamentos?ano=${ano}&mes=${mes}`),
-  resumoMes: (ano, mes) =>
-    chamarApi(`/api/lancamentos/resumo?ano=${ano}&mes=${mes}`),
+  // Garante o mês no serviço (gera os previstos que faltam, sem
+  // duplicar) e já recebe lançamentos + resumo. A tela chama ao abrir
+  // e ao trocar o mês — selecionar o mês basta, sem botão de gerar.
+  garantirMes: (ano, mes) =>
+    chamarApi('/api/lancamentos/garantir-mes', { method: 'POST', body: { ano, mes } }),
   marcarPago: (id, dados) =>
     chamarApi(`/api/lancamentos/${encodeURIComponent(id)}/pagar`, { method: 'POST', body: dados }),
 };

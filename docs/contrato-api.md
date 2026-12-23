@@ -140,24 +140,10 @@ Exclui a recorrência **sem apagar** os lançamentos já gerados
 { "excluida": true, "lancamentosMantidos": 3 }
 ```
 
-### `POST /api/recorrencias/gerar-mes`
-
-Gera os lançamentos **previstos** do mês a partir das recorrências
-ativas, respeitando frequência e vigência de cada uma (uma semanal gera
-várias ocorrências no mesmo mês). Idempotente: gerar o mesmo mês de
-novo não duplica — a chave única é (recorrência, data de vencimento).
-
-Corpo: `{ "ano": 2027, "mes": 2 }`. Resposta:
-
-```json
-{
-  "mesReferencia": "2027-02",
-  "criados": [ /* lançamento, ... */ ],
-  "jaExistiam": 0
-}
-```
-
-Ano/mês inválidos: `400` `mes_invalido`.
+A geração dos lançamentos previstos não tem endpoint próprio: ela
+acontece em `POST /api/lancamentos/garantir-mes` (abaixo), que a
+interface chama automaticamente ao abrir a tela e ao trocar o mês.
+Não há botão de gerar — selecionar o mês basta.
 
 ## Lançamentos gerados
 
@@ -184,6 +170,38 @@ Objeto **lançamento**:
 `status` é `previsto` ou `pago`. Previsto × pago: o lançamento nasce
 previsto e só vira pago quando marcado, aceitando valor real diferente
 do previsto (conta variável, confirmação manual).
+
+### `POST /api/lancamentos/garantir-mes`
+
+Garante o mês e devolve o que a tela precisa, numa chamada só: gera os
+lançamentos **previstos** que faltam a partir das recorrências ativas,
+respeitando frequência e vigência de cada uma (uma semanal gera várias
+ocorrências no mesmo mês), e já retorna os lançamentos e o resumo do
+mês. Idempotente: garantir o mesmo mês de novo não duplica — a chave
+única é (recorrência, data de vencimento).
+
+É um `POST` explícito de propósito: a geração materializa previstos
+(é o que permite previsto × pago, valor real ao pagar e histórico
+preservado quando a recorrência muda), então o efeito é declarado no
+contrato, não escondido num `GET`. A interface chama ao abrir a tela e
+ao trocar o mês no seletor; para o usuário, selecionar o mês basta.
+
+Corpo: `{ "ano": 2027, "mes": 2 }`. Resposta:
+
+```json
+{
+  "mesReferencia": "2027-02",
+  "geracao": { "criados": 1, "jaExistiam": 0 },
+  "lancamentos": [ /* lançamento, ... */ ],
+  "resumo": { "mesReferencia": "2027-02", "saidas": { }, "entradas": { } }
+}
+```
+
+Ano/mês inválidos: `400` `mes_invalido`.
+
+> Histórico: até a v0.1.0 a geração era manual, pelo botão "Gerar mês"
+> (`POST /api/recorrencias/gerar-mes`, removido). Desde então ela é
+> automática ao visualizar o mês, a pedido do dono do produto.
 
 ### `GET /api/lancamentos?ano=&mes=&status=`
 
@@ -227,6 +245,7 @@ novo); `400` `valor_invalido` (valor real ≤ 0); `400` `data_invalida`.
 
 Sugestões de 2026-12-11, fáceis de mudar no serviço: previsto × pago
 desde já; valor variável com confirmação manual (sem média automática);
-geração do mês manual; lembrete de vencimento ainda fora. Frequência e
-vigência (data de início/fim) entraram em 2026-12-22 a pedido do dono do
-produto.
+lembrete de vencimento ainda fora. Frequência e vigência (data de
+início/fim) entraram em 2026-12-22 a pedido do dono do produto. A
+geração do mês, que era manual (botão), passou a ser automática ao
+visualizar o mês em 2026-12-23, também a pedido dele.

@@ -23,13 +23,13 @@ const colunas = computed(() => [
     titulo: 'Entradas',
     classe: 'entradas',
     itens: props.lancamentos.filter((l) => l.tipo === 'Entrada'),
-    vazio: `Nenhuma entrada gerada para ${props.rotuloMes}.`,
+    vazio: `Nenhuma entrada para ${props.rotuloMes}.`,
   },
   {
     titulo: 'Saídas',
     classe: 'saidas',
     itens: props.lancamentos.filter((l) => l.tipo === 'Saída'),
-    vazio: `Nenhuma saída gerada para ${props.rotuloMes}.`,
+    vazio: `Nenhuma saída para ${props.rotuloMes}.`,
   },
 ]);
 </script>
@@ -37,9 +37,9 @@ const colunas = computed(() => [
 <template>
   <div>
     <p v-if="lancamentos.length === 0" class="vazio">
-      Nenhum lançamento gerado para {{ rotuloMes }} ainda.
-      Cadastre um lançamento recorrente no botão acima e use "Gerar mês" —
-      gerar de novo não duplica, o serviço garante.
+      Nenhum lançamento para {{ rotuloMes }}.
+      Cadastre um lançamento recorrente no botão acima — os previstos do
+      mês aparecem sozinhos ao selecionar o mês, sem precisar gerar.
     </p>
     <div v-else class="colunas-lancamentos">
       <section
