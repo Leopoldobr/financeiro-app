@@ -5,6 +5,7 @@ da API:
 
 ```
 finfam/
+├── finfam.sh   sobe/para backend + frontend (start, stop, status, logs)
 ├── backend/    API dos serviços de regra (Node, zero dependências, SQLite)
 ├── frontend/   Interface Vue 3 + Vite (só exibe e coleta)
 └── docs/
@@ -24,9 +25,30 @@ duas colunas (Entradas | Saídas), depois o resumo; o cadastro de
 lançamentos recorrentes fica num modal, aberto pelo botão
 "+ Novo lançamento recorrente".
 
-## Como rodar (dois terminais)
+## Como rodar
 
 Pré-requisito: Node >= 20.
+
+O caminho principal é o script na raiz, que sobe e para os dois
+projetos juntos:
+
+```bash
+./finfam.sh start     # sobe backend + frontend em segundo plano
+./finfam.sh status    # mostra se cada um está rodando
+./finfam.sh logs      # últimas linhas dos logs (logs backend|frontend, -f segue)
+./finfam.sh stop      # para os dois
+./finfam.sh restart   # para e sobe de novo
+```
+
+Na primeira vez ele roda o `npm install` do frontend sozinho. PIDs e
+logs ficam em `.run/` (fora do Git). Portas alternativas:
+`FINFAM_BACKEND_PORT` e `FINFAM_FRONTEND_PORT`.
+
+Abra http://localhost:5173. Em desenvolvimento, as chamadas `/api/...`
+da tela são repassadas pelo proxy do Vite para o backend — não precisa
+configurar nada. Banco vazio? Use o botão **Carregar exemplos** na tela.
+
+### Alternativa manual (dois terminais)
 
 Terminal 1 — backend (API em http://127.0.0.1:3001):
 
@@ -42,10 +64,6 @@ cd frontend
 npm install        # só na primeira vez
 npm run dev
 ```
-
-Abra http://localhost:5173. Em desenvolvimento, as chamadas `/api/...`
-da tela são repassadas pelo proxy do Vite para o backend — não precisa
-configurar nada. Banco vazio? Use o botão **Carregar exemplos** na tela.
 
 ## Portas e variáveis
 
